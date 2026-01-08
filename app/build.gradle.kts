@@ -31,6 +31,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "API_BASE_URL", "\"${localProperties.getProperty(
+                "api.base.url.debug"
+            )}\"")
+        }
+
         release {
             isMinifyEnabled = false
             proguardFiles(
