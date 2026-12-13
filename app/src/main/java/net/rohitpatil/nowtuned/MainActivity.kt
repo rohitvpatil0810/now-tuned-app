@@ -10,8 +10,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -223,9 +222,9 @@ private val GrayscaleFilter = ColorFilter.colorMatrix(
 
 /**
  * Now-playing card mirroring the extension popup: charcoal background,
- * light-green tinted card, status line, 192dp artwork, then a headphones
- * thumb beside title/artist/album. Artwork and title go grayscale when
- * paused, like the popup's `grayscale` classes.
+ * light-green tinted card, status line, full-width square artwork, then a
+ * headphones thumb beside title/artist/album. Artwork and title go
+ * grayscale when paused, like the popup's `grayscale` classes.
  */
 @Composable
 fun NowPlayingScreen(currentMusicState: MusicState?) {
@@ -246,15 +245,9 @@ fun NowPlayingScreen(currentMusicState: MusicState?) {
     ) {
         Column(
             modifier = Modifier
-                .widthIn(max = 320.dp)
                 .fillMaxWidth()
                 .background(
                     color = LightGreen.copy(alpha = 0.05f),
-                    shape = RoundedCornerShape(6.dp)
-                )
-                .border(
-                    width = 1.dp,
-                    color = LightGreen.copy(alpha = 0.35f),
                     shape = RoundedCornerShape(6.dp)
                 )
                 .padding(8.dp)
@@ -269,7 +262,8 @@ fun NowPlayingScreen(currentMusicState: MusicState?) {
 
             Box(
                 modifier = Modifier
-                    .size(192.dp)
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
                     .clip(RoundedCornerShape(6.dp))
                     .background(Color.White.copy(alpha = 0.05f)),
                 contentAlignment = Alignment.Center
