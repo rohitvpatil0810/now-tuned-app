@@ -2,12 +2,18 @@ package net.rohitpatil.nowtuned.data.repository
 
 import kotlinx.coroutines.flow.Flow
 import net.rohitpatil.nowtuned.data.model.MusicState
+import net.rohitpatil.nowtuned.data.model.SyncStatus
 
 interface IMusicStateRepository {
     /**
      * Get current music state as a flow
      */
     val currentMusicState: Flow<MusicState?>
+
+    /**
+     * Outcome of the last sync attempt, for display in the UI
+     */
+    val syncStatus: Flow<SyncStatus>
 
     /**
      * Update the current music state

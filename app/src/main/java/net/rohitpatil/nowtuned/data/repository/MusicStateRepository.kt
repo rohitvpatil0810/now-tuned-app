@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import net.rohitpatil.nowtuned.data.local.SyncSettingsStore
 import net.rohitpatil.nowtuned.data.model.MusicState
+import net.rohitpatil.nowtuned.data.model.SyncStatus
 import net.rohitpatil.nowtuned.data.remote.api.MusicSyncApi
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
@@ -38,6 +39,10 @@ class MusicStateRepository @Inject constructor(
     private val _currentMusicState = MutableStateFlow<MusicState?>(null)
 
     override val currentMusicState: Flow<MusicState?> = _currentMusicState.asStateFlow()
+
+    private val _syncStatus = MutableStateFlow(SyncStatus.IDLE)
+
+    override val syncStatus: Flow<SyncStatus> = _syncStatus.asStateFlow()
 
     @Volatile
     private var lastSentState: MusicState? = null
@@ -67,16 +72,20 @@ class MusicStateRepository @Inject constructor(
         if (state == lastSentState) return
 
         val token = settingsStore.token ?: run {
+            _syncStatus.value = SyncStatus.NOT_CONFIGURED
             Log.e(TAG, "No sync token configured. Set one in the app settings.")
             return
         }
+        _syncStatus.value = SyncStatus.SYNCING
         try {
             val response = apiFor(settingsStore.serverUrl)
                 .updateMediaSession(state, "Bearer $token")
             if (response.isSuccessful) {
                 lastSentState = state
+                _syncStatus.value = SyncStatus.SYNCED
                 Log.d(TAG, "Synced music state to ${settingsStore.serverUrl}")
             } else {
+                _syncStatus.value = SyncStatus.FAILED
                 Log.e(
                     TAG,
                     "Sync failed: HTTP ${response.code()} " +
@@ -84,6 +93,7 @@ class MusicStateRepository @Inject constructor(
                 )
             }
         } catch (e: Exception) {
+            _syncStatus.value = SyncStatus.FAILED
             Log.e(TAG, "Sync failed at ${settingsStore.serverUrl}", e)
         }
     }
@@ -96,6 +106,7 @@ class MusicStateRepository @Inject constructor(
     private suspend fun deleteFromServer() {
         if (lastSentState == null) return
         val token = settingsStore.token ?: run {
+            _syncStatus.value = SyncStatus.NOT_CONFIGURED
             Log.e(TAG, "No sync token configured; cannot delete state from server")
             return
         }
@@ -104,11 +115,14 @@ class MusicStateRepository @Inject constructor(
                 .deleteMediaSession(settingsStore.clientId, "Bearer $token")
             if (response.isSuccessful) {
                 lastSentState = null
+                _syncStatus.value = SyncStatus.IDLE
                 Log.d(TAG, "Deleted music state from ${settingsStore.serverUrl}")
             } else {
+                _syncStatus.value = SyncStatus.FAILED
                 Log.e(TAG, "Delete failed: HTTP ${response.code()}")
             }
         } catch (e: Exception) {
+            _syncStatus.value = SyncStatus.FAILED
             Log.e(TAG, "Delete failed at ${settingsStore.serverUrl}", e)
         }
     }

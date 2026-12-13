@@ -11,6 +11,12 @@ import android.provider.Settings
 import android.util.Base64
 import android.widget.ImageView
 import androidx.activity.ComponentActivity
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -70,6 +76,7 @@ import kotlinx.coroutines.withContext
 import net.rohitpatil.nowtuned.data.local.SyncSettingsStore
 import net.rohitpatil.nowtuned.data.model.MusicPlaybackState
 import net.rohitpatil.nowtuned.data.model.MusicState
+import net.rohitpatil.nowtuned.data.model.SyncStatus
 import net.rohitpatil.nowtuned.data.repository.IMusicStateRepository
 import net.rohitpatil.nowtuned.ui.theme.CharcoalBlack
 import net.rohitpatil.nowtuned.ui.theme.Gray300
@@ -78,6 +85,7 @@ import net.rohitpatil.nowtuned.ui.theme.Green400
 import net.rohitpatil.nowtuned.ui.theme.LightGreen
 import net.rohitpatil.nowtuned.ui.theme.LightGreenTint
 import net.rohitpatil.nowtuned.ui.theme.NowTunedTheme
+import net.rohitpatil.nowtuned.ui.theme.OrangeWeb
 import java.net.URL
 import javax.inject.Inject
 
@@ -106,6 +114,7 @@ class MainActivity : ComponentActivity() {
                         isPermissionGranted = permissionGranted,
                         onRequestPermission = { openNotificationSettings() },
                         currentMusicState = repository.currentMusicState.collectAsState(null).value,
+                        syncStatus = repository.syncStatus.collectAsState(SyncStatus.IDLE).value,
                         settingsStore = settingsStore
                     )
                 }
@@ -139,6 +148,7 @@ fun NowTunedScreen(
     isPermissionGranted: Boolean,
     onRequestPermission: () -> Unit,
     currentMusicState: MusicState?,
+    syncStatus: SyncStatus,
     settingsStore: SyncSettingsStore
 ) {
     var showSettings by remember { mutableStateOf(false) }
@@ -182,7 +192,10 @@ fun NowTunedScreen(
         } else if (!isPermissionGranted) {
             PermissionScreen(onRequestPermission = onRequestPermission)
         } else {
-            NowPlayingScreen(currentMusicState = currentMusicState)
+            NowPlayingScreen(
+                currentMusicState = currentMusicState,
+                syncStatus = syncStatus
+            )
         }
     }
 }
@@ -234,13 +247,59 @@ private val GrayscaleFilter = ColorFilter.colorMatrix(
 )
 
 /**
+ * Header label reflecting the sync state reported by the repository;
+ * sync problems take precedence over the playing/paused label.
+ * Mirrors the Chrome extension popup.
+ */
+internal fun syncStatusLabel(status: SyncStatus, isPlaying: Boolean): String =
+    when (status) {
+        SyncStatus.SYNCING -> "🔄 Syncing…"
+        SyncStatus.FAILED -> "⚠️ Sync failed"
+        SyncStatus.NOT_CONFIGURED -> "🔒 Set sync token"
+        SyncStatus.IDLE -> if (isPlaying) "🎶 Vibes on!" else "💤 Offline"
+        SyncStatus.SYNCED -> if (isPlaying) "Synced" else "💤 Offline"
+    }
+
+/** Pulsing, glowing dot shown while live-syncing to the sync server. */
+@Composable
+private fun GlowDot(color: Color, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "liveGlow")
+    val pulse by transition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "glowPulse"
+    )
+    Box(modifier = modifier.size(16.dp), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .size((8 + 6 * pulse).dp)
+                .clip(CircleShape)
+                .background(color.copy(alpha = 0.35f * pulse))
+        )
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+    }
+}
+
+/**
  * Now-playing view mirroring the extension popup: light-green tinted
  * full-screen background, status line, full-width square artwork, then a
  * headphones thumb beside title/artist/album. Artwork and title go
  * grayscale when paused, like the popup's `grayscale` classes.
  */
 @Composable
-fun NowPlayingScreen(currentMusicState: MusicState?) {
+fun NowPlayingScreen(
+    currentMusicState: MusicState?,
+    syncStatus: SyncStatus = SyncStatus.IDLE
+) {
     if (currentMusicState == null) {
         OfflineScreen()
         return
@@ -261,13 +320,32 @@ fun NowPlayingScreen(currentMusicState: MusicState?) {
                 .fillMaxWidth()
                 .padding(8.dp)
         ) {
-            Text(
-                text = if (isPlaying) "🎶 Vibes on!" else "💤 Offline",
-                color = if (isPlaying) LightGreen else Gray300,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
+            val headerColor = when (syncStatus) {
+                SyncStatus.SYNCING,
+                SyncStatus.FAILED,
+                SyncStatus.NOT_CONFIGURED -> OrangeWeb
+
+                SyncStatus.IDLE,
+                SyncStatus.SYNCED -> if (isPlaying) LightGreen else Gray300
+            }
+            val showGlow = syncStatus == SyncStatus.SYNCING ||
+                (syncStatus == SyncStatus.SYNCED && isPlaying)
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(vertical = 8.dp)
-            )
+            ) {
+                if (showGlow) {
+                    GlowDot(color = headerColor)
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text(
+                    text = syncStatusLabel(syncStatus, isPlaying),
+                    color = headerColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
 
             Box(
                 modifier = Modifier

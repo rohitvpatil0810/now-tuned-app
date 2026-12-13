@@ -5,6 +5,7 @@ import net.rohitpatil.nowtuned.data.model.ClientInfo
 import net.rohitpatil.nowtuned.data.model.MusicMetadata
 import net.rohitpatil.nowtuned.data.model.MusicPlaybackState
 import net.rohitpatil.nowtuned.data.model.MusicState
+import net.rohitpatil.nowtuned.data.model.SyncStatus
 import net.rohitpatil.nowtuned.service.MusicStateLogic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -58,6 +59,22 @@ class MusicStateLogicTest {
         assertEquals(MusicPlaybackState.STOPPED, MusicStateLogic.mapPlaybackState(0))
         assertEquals(MusicPlaybackState.STOPPED, MusicStateLogic.mapPlaybackState(7))
         assertEquals(MusicPlaybackState.STOPPED, MusicStateLogic.mapPlaybackState(8))
+    }
+
+    @Test
+    fun syncStatusLabel_syncProblemsTakePrecedence() {
+        assertEquals("🔄 Syncing…", syncStatusLabel(SyncStatus.SYNCING, true))
+        assertEquals("🔄 Syncing…", syncStatusLabel(SyncStatus.SYNCING, false))
+        assertEquals("⚠️ Sync failed", syncStatusLabel(SyncStatus.FAILED, true))
+        assertEquals("🔒 Set sync token", syncStatusLabel(SyncStatus.NOT_CONFIGURED, true))
+    }
+
+    @Test
+    fun syncStatusLabel_syncedAndIdleDependOnPlayback() {
+        assertEquals("Synced", syncStatusLabel(SyncStatus.SYNCED, true))
+        assertEquals("💤 Offline", syncStatusLabel(SyncStatus.SYNCED, false))
+        assertEquals("🎶 Vibes on!", syncStatusLabel(SyncStatus.IDLE, true))
+        assertEquals("💤 Offline", syncStatusLabel(SyncStatus.IDLE, false))
     }
 
     @Test
