@@ -9,5 +9,6 @@ enum class SyncStatus {
     SYNCING,
     SYNCED,
     FAILED,
-    NOT_CONFIGURED
+    NOT_CONFIGURED,
+    PRIVATE
 }

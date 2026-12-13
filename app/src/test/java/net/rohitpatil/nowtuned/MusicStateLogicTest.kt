@@ -63,6 +63,8 @@ class MusicStateLogicTest {
 
     @Test
     fun syncStatusLabel_syncProblemsTakePrecedence() {
+        assertEquals("🔒 Private session", syncStatusLabel(SyncStatus.PRIVATE, true))
+        assertEquals("🔒 Private session", syncStatusLabel(SyncStatus.PRIVATE, false))
         assertEquals("🔄 Syncing…", syncStatusLabel(SyncStatus.SYNCING, true))
         assertEquals("🔄 Syncing…", syncStatusLabel(SyncStatus.SYNCING, false))
         assertEquals("⚠️ Sync failed", syncStatusLabel(SyncStatus.FAILED, true))

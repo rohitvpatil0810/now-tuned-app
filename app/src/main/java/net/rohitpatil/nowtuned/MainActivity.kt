@@ -46,6 +46,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +55,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +75,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.sp
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.rohitpatil.nowtuned.data.local.SyncSettingsStore
 import net.rohitpatil.nowtuned.data.model.MusicPlaybackState
@@ -115,7 +119,8 @@ class MainActivity : ComponentActivity() {
                         onRequestPermission = { openNotificationSettings() },
                         currentMusicState = repository.currentMusicState.collectAsState(null).value,
                         syncStatus = repository.syncStatus.collectAsState(SyncStatus.IDLE).value,
-                        settingsStore = settingsStore
+                        settingsStore = settingsStore,
+                        repository = repository
                     )
                 }
             }
@@ -149,7 +154,8 @@ fun NowTunedScreen(
     onRequestPermission: () -> Unit,
     currentMusicState: MusicState?,
     syncStatus: SyncStatus,
-    settingsStore: SyncSettingsStore
+    settingsStore: SyncSettingsStore,
+    repository: IMusicStateRepository
 ) {
     var showSettings by remember { mutableStateOf(false) }
 
@@ -188,7 +194,10 @@ fun NowTunedScreen(
         }
 
         if (showSettings) {
-            SyncSettingsForm(settingsStore = settingsStore)
+            SyncSettingsForm(
+                settingsStore = settingsStore,
+                repository = repository
+            )
         } else if (!isPermissionGranted) {
             PermissionScreen(onRequestPermission = onRequestPermission)
         } else {
@@ -253,6 +262,7 @@ private val GrayscaleFilter = ColorFilter.colorMatrix(
  */
 internal fun syncStatusLabel(status: SyncStatus, isPlaying: Boolean): String =
     when (status) {
+        SyncStatus.PRIVATE -> "🔒 Private session"
         SyncStatus.SYNCING -> "🔄 Syncing…"
         SyncStatus.FAILED -> "⚠️ Sync failed"
         SyncStatus.NOT_CONFIGURED -> "🔒 Set sync token"
@@ -321,6 +331,7 @@ fun NowPlayingScreen(
                 .padding(8.dp)
         ) {
             val headerColor = when (syncStatus) {
+                SyncStatus.PRIVATE,
                 SyncStatus.SYNCING,
                 SyncStatus.FAILED,
                 SyncStatus.NOT_CONFIGURED -> OrangeWeb
@@ -510,10 +521,16 @@ private fun loadArtworkBitmap(src: String): Bitmap? = try {
 }
 
 @Composable
-fun SyncSettingsForm(settingsStore: SyncSettingsStore) {
+fun SyncSettingsForm(
+    settingsStore: SyncSettingsStore,
+    repository: IMusicStateRepository
+) {
     var serverUrl by remember { mutableStateOf(settingsStore.serverUrl) }
     var token by remember { mutableStateOf(settingsStore.token ?: "") }
     var saved by remember { mutableStateOf(false) }
+    var privateSession by remember { mutableStateOf(settingsStore.privateSession) }
+    var enablingPrivate by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     // Extension popup inputs: white 10% fill, gray-300 labels,
     // light-green focus ring.
@@ -537,6 +554,55 @@ fun SyncSettingsForm(settingsStore: SyncSettingsStore) {
             .padding(horizontal = 8.dp),
         verticalArrangement = Arrangement.Center
     ) {
+        // Applies immediately (not via Save): enabling first deletes the
+        // current state from the sync server (see repository); the switch
+        // is disabled while that delete is in flight.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "Private listening session",
+                color = Gray300,
+                fontSize = 12.sp,
+                modifier = Modifier.weight(1f)
+            )
+            Switch(
+                checked = privateSession,
+                onCheckedChange = { enable ->
+                    privateSession = enable
+                    saved = false
+                    if (enable) {
+                        enablingPrivate = true
+                        scope.launch {
+                            repository.enablePrivateSession()
+                            enablingPrivate = false
+                        }
+                    } else {
+                        repository.disablePrivateSession()
+                    }
+                },
+                enabled = !enablingPrivate,
+                colors = SwitchDefaults.colors(
+                    checkedTrackColor = LightGreen,
+                    checkedThumbColor = Color.Black,
+                    uncheckedTrackColor = Color.White.copy(alpha = 0.10f),
+                    uncheckedThumbColor = Gray300,
+                    uncheckedBorderColor = Gray400
+                )
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = if (enablingPrivate) {
+                "Deleting current state from sync server…"
+            } else {
+                "When on, nothing is synced. Turning on deletes the current state from the server."
+            },
+            fontSize = 10.sp,
+            color = Gray400
+        )
+        Spacer(modifier = Modifier.height(16.dp))
         OutlinedTextField(
             value = serverUrl,
             onValueChange = {

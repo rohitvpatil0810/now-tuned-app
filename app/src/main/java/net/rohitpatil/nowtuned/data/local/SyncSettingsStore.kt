@@ -33,6 +33,14 @@ class SyncSettingsStore @Inject constructor(
     val token: String?
         get() = prefs.getString(KEY_TOKEN, null)?.takeIf { it.isNotBlank() }
 
+    /** Private listening session: when true, nothing is synced to the server. */
+    val privateSession: Boolean
+        get() = prefs.getBoolean(KEY_PRIVATE_SESSION, false)
+
+    fun setPrivateSession(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PRIVATE_SESSION, enabled).apply()
+    }
+
     /** Stable UUID generated once per install (server ClientInfo.clientId). */
     val clientId: String
         get() = prefs.getString(KEY_CLIENT_ID, null) ?: UUID.randomUUID().toString()
@@ -61,6 +69,7 @@ class SyncSettingsStore @Inject constructor(
         private const val KEY_SERVER_URL = "syncServerUrl"
         private const val KEY_TOKEN = "syncWriteToken"
         private const val KEY_CLIENT_ID = "syncClientId"
+        private const val KEY_PRIVATE_SESSION = "privateSession"
         const val DEFAULT_SERVER_URL = "http://localhost:8080"
 
         fun normalizeServerUrl(url: String?): String? =

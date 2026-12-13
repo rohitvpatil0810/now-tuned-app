@@ -29,4 +29,16 @@ interface IMusicStateRepository {
      * Clear the current music state
      */
     fun clearMusicState()
+
+    /**
+     * Enable the private listening session: stops all syncing and deletes
+     * the current state from the sync server.
+     */
+    suspend fun enablePrivateSession()
+
+    /**
+     * Disable the private listening session and resume syncing the
+     * current state to the sync server.
+     */
+    fun disablePrivateSession()
 }

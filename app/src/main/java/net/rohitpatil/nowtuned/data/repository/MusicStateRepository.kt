@@ -69,6 +69,10 @@ class MusicStateRepository @Inject constructor(
             deleteFromServer()
             return
         }
+        if (settingsStore.privateSession) {
+            _syncStatus.value = SyncStatus.PRIVATE
+            return
+        }
         if (state == lastSentState) return
 
         val token = settingsStore.token ?: run {
@@ -103,10 +107,35 @@ class MusicStateRepository @Inject constructor(
         scope.launch { syncMutex.withLock { deleteFromServer() } }
     }
 
+    /**
+     * Turning private mode on: persist it first (so no sync can slip in),
+     * then delete the current synced state from the server.
+     */
+    override suspend fun enablePrivateSession(): Unit = syncMutex.withLock {
+        settingsStore.setPrivateSession(true)
+        _syncStatus.value = SyncStatus.PRIVATE
+        deleteFromServer()
+    }
+
+    /**
+     * Turning private mode off: clear the sent-state dedupe base so the
+     * current state is posted to the server again right away.
+     */
+    override fun disablePrivateSession() {
+        settingsStore.setPrivateSession(false)
+        lastSentState = null
+        _syncStatus.value = SyncStatus.IDLE
+        scope.launch { syncToServer() }
+    }
+
     private suspend fun deleteFromServer() {
         if (lastSentState == null) return
         val token = settingsStore.token ?: run {
-            _syncStatus.value = SyncStatus.NOT_CONFIGURED
+            _syncStatus.value = if (settingsStore.privateSession) {
+                SyncStatus.PRIVATE
+            } else {
+                SyncStatus.NOT_CONFIGURED
+            }
             Log.e(TAG, "No sync token configured; cannot delete state from server")
             return
         }
@@ -115,14 +144,22 @@ class MusicStateRepository @Inject constructor(
                 .deleteMediaSession(settingsStore.clientId, "Bearer $token")
             if (response.isSuccessful) {
                 lastSentState = null
-                _syncStatus.value = SyncStatus.IDLE
+                _syncStatus.value = if (settingsStore.privateSession) {
+                    SyncStatus.PRIVATE
+                } else {
+                    SyncStatus.IDLE
+                }
                 Log.d(TAG, "Deleted music state from ${settingsStore.serverUrl}")
             } else {
-                _syncStatus.value = SyncStatus.FAILED
+                if (!settingsStore.privateSession) {
+                    _syncStatus.value = SyncStatus.FAILED
+                }
                 Log.e(TAG, "Delete failed: HTTP ${response.code()}")
             }
         } catch (e: Exception) {
-            _syncStatus.value = SyncStatus.FAILED
+            if (!settingsStore.privateSession) {
+                _syncStatus.value = SyncStatus.FAILED
+            }
             Log.e(TAG, "Delete failed at ${settingsStore.serverUrl}", e)
         }
     }
