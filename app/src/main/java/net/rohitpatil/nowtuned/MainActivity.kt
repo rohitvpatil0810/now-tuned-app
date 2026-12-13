@@ -1,11 +1,18 @@
 package net.rohitpatil.nowtuned
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,18 +21,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,13 +47,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import net.rohitpatil.nowtuned.data.local.SyncSettingsStore
+import net.rohitpatil.nowtuned.data.model.MusicPlaybackState
 import net.rohitpatil.nowtuned.data.model.MusicState
 import net.rohitpatil.nowtuned.data.repository.IMusicStateRepository
+import net.rohitpatil.nowtuned.ui.theme.Gray300
+import net.rohitpatil.nowtuned.ui.theme.Gray400
+import net.rohitpatil.nowtuned.ui.theme.Green400
+import net.rohitpatil.nowtuned.ui.theme.LightGreen
 import net.rohitpatil.nowtuned.ui.theme.NowTunedTheme
+import java.net.URL
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -107,16 +140,27 @@ fun NowTunedScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .statusBarsPadding()
             .padding(16.dp)
     ) {
-        Row(
+        // Same gear affordance as the extension popup button:
+        // gray icon on a translucent black circle, top-right.
+        Box(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End
+            contentAlignment = Alignment.CenterEnd
         ) {
-            IconButton(onClick = { showSettings = !showSettings }) {
+            IconButton(
+                onClick = { showSettings = !showSettings },
+                modifier = Modifier.background(
+                    color = Color.Black.copy(alpha = 0.3f),
+                    shape = CircleShape
+                )
+            ) {
                 Icon(
                     imageVector = Icons.Default.Settings,
-                    contentDescription = "Sync settings"
+                    contentDescription = "Sync settings",
+                    tint = if (showSettings) Color.White else Gray300,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -147,73 +191,199 @@ fun PermissionScreen(onRequestPermission: () -> Unit) {
         Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = "Permission Required",
-            style = MaterialTheme.typography.headlineMedium
+            style = MaterialTheme.typography.headlineMedium,
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = "Enable notification access to track YouTube Music playback",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(24.dp))
-        Button(onClick = onRequestPermission) {
-            Text("Open Settings")
+        Button(
+            onClick = onRequestPermission,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = LightGreen,
+                contentColor = Color.Black
+            ),
+            shape = RoundedCornerShape(6.dp)
+        ) {
+            Text("Open Settings", fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
+private val GrayscaleFilter = ColorFilter.colorMatrix(
+    ColorMatrix().apply { setToSaturation(0f) }
+)
+
+/**
+ * Now-playing card mirroring the extension popup: charcoal background,
+ * light-green tinted card, status line, 192dp artwork, then a headphones
+ * thumb beside title/artist/album. Artwork and title go grayscale when
+ * paused, like the popup's `grayscale` classes.
+ */
 @Composable
 fun NowPlayingScreen(currentMusicState: MusicState?) {
+    if (currentMusicState == null) {
+        OfflineScreen()
+        return
+    }
+
+    val isPlaying = currentMusicState.playbackState == MusicPlaybackState.PLAYING
+    val artwork = rememberArtworkImage(
+        currentMusicState.metadata.artwork.lastOrNull()?.src
+    )
+
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            imageVector = Icons.Default.CheckCircle,
-            contentDescription = "Permission granted",
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(64.dp)
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        if (currentMusicState == null) {
-            Text(
-                text = "Nothing playing",
-                style = MaterialTheme.typography.headlineMedium
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Play something on YouTube Music",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            Text(
-                text = currentMusicState.metadata.title,
-                style = MaterialTheme.typography.headlineSmall
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = currentMusicState.metadata.artist,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (currentMusicState.metadata.album.isNotBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = currentMusicState.metadata.album,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+        Column(
+            modifier = Modifier
+                .widthIn(max = 320.dp)
+                .fillMaxWidth()
+                .background(
+                    color = LightGreen.copy(alpha = 0.05f),
+                    shape = RoundedCornerShape(6.dp)
                 )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
+                .border(
+                    width = 1.dp,
+                    color = LightGreen.copy(alpha = 0.35f),
+                    shape = RoundedCornerShape(6.dp)
+                )
+                .padding(8.dp)
+        ) {
             Text(
-                text = currentMusicState.playbackState.name.lowercase(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary
+                text = if (isPlaying) "🎶 Vibes on!" else "💤 Offline",
+                color = if (isPlaying) LightGreen else Gray300,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(vertical = 8.dp)
             )
+
+            Box(
+                modifier = Modifier
+                    .size(192.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.White.copy(alpha = 0.05f)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (artwork != null) {
+                    Image(
+                        bitmap = artwork,
+                        contentDescription = "Album Art",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                        colorFilter = if (isPlaying) null else GrayscaleFilter
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(R.drawable.still_headphones),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(96.dp)
+                            .background(Color.Transparent),
+                        alpha = 0.5f,
+                        colorFilter = GrayscaleFilter
+                    )
+                }
+            }
+
+            Row(modifier = Modifier.padding(top = 16.dp)) {
+                Image(
+                    painter = painterResource(R.drawable.still_headphones),
+                    contentDescription = "headphones animation",
+                    modifier = Modifier.size(56.dp),
+                    colorFilter = if (isPlaying) null else GrayscaleFilter
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = currentMusicState.metadata.title,
+                        color = if (isPlaying) Color.White else Gray300,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                    Text(
+                        text = currentMusicState.metadata.artist,
+                        color = Gray300,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+                    if (currentMusicState.metadata.album.isNotBlank()) {
+                        Text(
+                            text = currentMusicState.metadata.album,
+                            color = Gray300,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+fun OfflineScreen() {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Image(
+            painter = painterResource(R.drawable.offline_now_tuned),
+            contentDescription = "Offline Now Tuned",
+            modifier = Modifier.size(128.dp),
+            colorFilter = GrayscaleFilter
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = "💤 Now Tuned - is Offline",
+            color = Gray300,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "Play something on YouTube Music",
+            color = Gray400,
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+/** Loads artwork from a `data:` URI (shared by the Android client) or an http(s) URL. */
+@Composable
+private fun rememberArtworkImage(src: String?): ImageBitmap? {
+    var bitmap by remember(src) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(src) {
+        bitmap = if (src.isNullOrBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.IO) { loadArtworkBitmap(src) }
+        }
+    }
+    return bitmap?.asImageBitmap()
+}
+
+private fun loadArtworkBitmap(src: String): Bitmap? = try {
+    if (src.startsWith("data:image")) {
+        val bytes = Base64.decode(src.substringAfter(","), Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    } else {
+        URL(src).openStream().use { BitmapFactory.decodeStream(it) }
+    }
+} catch (e: Exception) {
+    null
 }
 
 @Composable
@@ -221,6 +391,22 @@ fun SyncSettingsForm(settingsStore: SyncSettingsStore) {
     var serverUrl by remember { mutableStateOf(settingsStore.serverUrl) }
     var token by remember { mutableStateOf(settingsStore.token ?: "") }
     var saved by remember { mutableStateOf(false) }
+
+    // Extension popup inputs: white 10% fill, gray-300 labels,
+    // light-green focus ring.
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = LightGreen,
+        unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
+        focusedContainerColor = Color.White.copy(alpha = 0.10f),
+        unfocusedContainerColor = Color.White.copy(alpha = 0.10f),
+        focusedTextColor = Color.White,
+        unfocusedTextColor = Color.White,
+        focusedLabelColor = LightGreen,
+        unfocusedLabelColor = Gray300,
+        focusedPlaceholderColor = Gray400,
+        unfocusedPlaceholderColor = Gray400,
+        cursorColor = LightGreen
+    )
 
     Column(
         modifier = Modifier
@@ -236,13 +422,15 @@ fun SyncSettingsForm(settingsStore: SyncSettingsStore) {
             },
             label = { Text("Sync server URL") },
             singleLine = true,
+            colors = fieldColors,
+            shape = RoundedCornerShape(4.dp),
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = "Clear + Save to use the build-time default",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            fontSize = 10.sp,
+            color = Gray400
         )
         Spacer(modifier = Modifier.height(16.dp))
         OutlinedTextField(
@@ -255,6 +443,8 @@ fun SyncSettingsForm(settingsStore: SyncSettingsStore) {
             placeholder = { Text("Paste sync token") },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
+            colors = fieldColors,
+            shape = RoundedCornerShape(4.dp),
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(16.dp))
@@ -264,16 +454,25 @@ fun SyncSettingsForm(settingsStore: SyncSettingsStore) {
                 serverUrl = settingsStore.serverUrl
                 saved = true
             },
+            colors = ButtonDefaults.buttonColors(
+                containerColor = LightGreen,
+                contentColor = Color.Black
+            ),
+            shape = RoundedCornerShape(4.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Save")
+            Text(
+                "Save",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
         }
         if (saved) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "Saved",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary
+                color = Green400,
+                fontSize = 12.sp
             )
         }
     }

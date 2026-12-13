@@ -2,10 +2,15 @@ package net.rohitpatil.nowtuned.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val Purple80 = Color(0xFFD0BCFF)
-val PurpleGrey80 = Color(0xFFCCC2DC)
-val Pink80 = Color(0xFFEFB8C8)
+// Palette matched to the Chrome extension (tailwind.config.js):
+// charcoal-black #121212, light-green #ACF39D, orange-web #F9A620.
+val CharcoalBlack = Color(0xFF121212)
+val LightGreen = Color(0xFFACF39D)
+val OrangeWeb = Color(0xFFF9A620)
 
-val Purple40 = Color(0xFF6650a4)
-val PurpleGrey40 = Color(0xFF625b71)
-val Pink40 = Color(0xFF7D5260)
+// Tailwind gray-300 / gray-400 used for secondary text in the popup.
+val Gray300 = Color(0xFFD1D5DB)
+val Gray400 = Color(0xFF9CA3AF)
+
+// Tailwind green-400, used for the "Saved" confirmation.
+val Green400 = Color(0xFF4ADE80)
