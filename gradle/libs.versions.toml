@@ -10,12 +10,12 @@ activityCompose = "1.8.0"
 composeBom = "2024.09.00"
 hiltAndroid = "2.56.2"
 hiltAndroidCompiler = "2.56.2"
-retrofit = "3.0.0"
-okhttp = "5.0.0-alpha.16"
+retrofit = "2.11.0"
+okhttp = "4.12.0"
 gson = "2.13.1"
-loggingInterceptor = "5.0.0-alpha.16"
+loggingInterceptor = "4.12.0"
 ksp = "2.0.21-1.0.28"
-converterGson = "3.0.0"
+converterGson = "2.11.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -32,6 +32,7 @@ androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "u
 androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+androidx-compose-material-icons-core = { group = "androidx.compose.material", name = "material-icons-core" }
 hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hiltAndroid" }
 hilt-android-compiler = { group = "com.google.dagger", name = "hilt-android-compiler", version.ref = "hiltAndroidCompiler" }
 retrofit = { group = "com.squareup.retrofit2", name = "retrofit", version.ref = "retrofit" }

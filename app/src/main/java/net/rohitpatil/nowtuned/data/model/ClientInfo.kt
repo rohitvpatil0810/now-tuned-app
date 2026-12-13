@@ -5,7 +5,7 @@ import com.google.gson.annotations.SerializedName
 data class ClientInfo(
     val clientId: String,
     val clientType: String = DEFAULT_CLIENT_TYPE,
-    @SerializedName("deviceID")
+    @SerializedName("deviceId")
     val deviceId: String
 ) {
     companion object {

@@ -14,15 +14,17 @@ interface MusicSyncApi {
         private const val DELETE_MEDIA_SESSION = "/music-state/delete"
     }
 
+    // The sync server only accepts writes carrying
+    // "Authorization: Bearer <token>"; pass the full header value.
     @POST(UPDATE_MEDIA_SESSION)
     suspend fun updateMediaSession(
-      @Body musicState: MusicState,
-      @Header("X-API-Key") apiKey: String? = null
+        @Body musicState: MusicState,
+        @Header("Authorization") authorization: String
     ): Response<Unit>
 
     @DELETE(DELETE_MEDIA_SESSION)
     suspend fun deleteMediaSession(
-        @Query("client_id") clientId: String,
-        @Header("X-API-Key") apiKey: String? = null
+        @Query("clientId") clientId: String,
+        @Header("Authorization") authorization: String
     ): Response<Unit>
 }

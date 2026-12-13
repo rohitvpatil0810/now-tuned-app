@@ -34,7 +34,7 @@ android {
         debug {
             buildConfigField("String", "API_BASE_URL", "\"${localProperties.getProperty(
                 "api.base.url.debug"
-            )}\"")
+            ) ?: "http://localhost:8080/"}\"")
         }
 
         release {
@@ -45,12 +45,15 @@ android {
             )
             buildConfigField("String", "API_BASE_URL", "\"${localProperties.getProperty(
                 "api.base.url.release"
-            )}\"")
+            ) ?: "http://localhost:8080/"}\"")
         }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8
+    }
+    kotlinOptions {
+        jvmTarget = "1.8"
     }
 
     buildFeatures {
@@ -68,6 +71,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.core)
     implementation(libs.hilt.android)
     implementation(libs.converter.gson)
     ksp(libs.hilt.android.compiler)

@@ -6,17 +6,16 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import net.rohitpatil.nowtuned.data.remote.api.MusicSyncApi
-import net.rohitpatil.nowtuned.data.remote.serializer.MusicPlaybackStateAdapter
-import okhttp3.logging.HttpLoggingInterceptor
-import retrofit2.Retrofit
-import retrofit2.converter.gson.GsonConverterFactory
-import javax.inject.Singleton
 import net.rohitpatil.nowtuned.BuildConfig
 import net.rohitpatil.nowtuned.data.model.MusicPlaybackState
+import net.rohitpatil.nowtuned.data.remote.serializer.MusicPlaybackStateAdapter
 import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
 import java.util.concurrent.TimeUnit
+import javax.inject.Singleton
 
+// No Retrofit provider here: the server URL is a runtime setting, so
+// MusicStateRepository builds (and caches) a Retrofit instance per base URL.
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
@@ -37,8 +36,8 @@ object NetworkModule {
     @Singleton
     fun provideOkHttpClient(
         loggingInterceptor: HttpLoggingInterceptor
-    ): okhttp3.OkHttpClient {
-        return okhttp3.OkHttpClient.Builder()
+    ): OkHttpClient {
+        return OkHttpClient.Builder()
             .addInterceptor(loggingInterceptor)
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
@@ -63,24 +62,5 @@ object NetworkModule {
                 musicPlaybackStateAdapter
             )
             .create()
-    }
-
-    @Provides
-    @Singleton
-    fun provideRetrofit(
-        gson: Gson,
-        okHttpClient: OkHttpClient
-    ): Retrofit {
-        return Retrofit.Builder()
-            .baseUrl("https://api.nowtuned.net/") // Example base URL
-            .client(okHttpClient)
-            .addConverterFactory(GsonConverterFactory.create(gson))
-            .build()
-    }
-
-    @Provides
-    @Singleton
-    fun provideMusicSyncApi(retrofit: Retrofit): MusicSyncApi {
-        return retrofit.create(MusicSyncApi::class.java)
     }
 }
