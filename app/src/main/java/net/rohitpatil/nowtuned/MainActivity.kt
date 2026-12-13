@@ -3,9 +3,13 @@ package net.rohitpatil.nowtuned
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Base64
+import android.widget.ImageView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
@@ -58,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.sp
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
@@ -290,11 +295,9 @@ fun NowPlayingScreen(currentMusicState: MusicState?) {
             }
 
             Row(modifier = Modifier.padding(top = 16.dp)) {
-                Image(
-                    painter = painterResource(R.drawable.still_headphones),
-                    contentDescription = "headphones animation",
-                    modifier = Modifier.size(56.dp),
-                    colorFilter = if (isPlaying) null else GrayscaleFilter
+                HeadphonesArt(
+                    isPlaying = isPlaying,
+                    modifier = Modifier.size(56.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -351,6 +354,50 @@ fun OfflineScreen() {
             color = Gray400,
             fontSize = 12.sp,
             textAlign = TextAlign.Center
+        )
+    }
+}
+
+/**
+ * Mirrors the extension's two-state headphones image: the animated
+ * `headphones.gif` (bouncing) while playing, the static
+ * `still-headphones.png` otherwise. Compose's [Image] can't animate GIFs,
+ * so the playing state uses [AnimatedImageDrawable] via [AndroidView]
+ * (API 28+; older APIs fall back to the static image).
+ */
+@Composable
+private fun HeadphonesArt(isPlaying: Boolean, modifier: Modifier = Modifier) {
+    if (isPlaying && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        AndroidView(
+            factory = { ctx ->
+                ImageView(ctx).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    try {
+                        val source = ImageDecoder.createSource(
+                            ctx.resources, R.drawable.headphones_gif
+                        )
+                        val drawable = ImageDecoder.decodeDrawable(source)
+                        setImageDrawable(drawable)
+                        (drawable as? AnimatedImageDrawable)?.apply {
+                            repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
+                            start()
+                        }
+                    } catch (e: Exception) {
+                        setImageResource(R.drawable.still_headphones)
+                    }
+                }
+            },
+            onRelease = { view ->
+                (view.drawable as? AnimatedImageDrawable)?.stop()
+            },
+            modifier = modifier
+        )
+    } else {
+        Image(
+            painter = painterResource(R.drawable.still_headphones),
+            contentDescription = "headphones animation",
+            modifier = modifier,
+            colorFilter = if (isPlaying) null else GrayscaleFilter
         )
     }
 }
