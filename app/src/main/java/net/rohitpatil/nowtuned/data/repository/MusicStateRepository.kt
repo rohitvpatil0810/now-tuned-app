@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import net.rohitpatil.nowtuned.data.local.SyncSettingsStore
 import net.rohitpatil.nowtuned.data.model.MusicState
 import net.rohitpatil.nowtuned.data.remote.api.MusicSyncApi
@@ -50,7 +52,13 @@ class MusicStateRepository @Inject constructor(
         _currentMusicState.value = musicState
     }
 
-    override suspend fun syncToServer() {
+    // Metadata and playback callbacks can fire together; serialize syncs so
+    // the same state isn't POSTed twice concurrently.
+    private val syncMutex = Mutex()
+
+    override suspend fun syncToServer() = syncMutex.withLock { syncToServerLocked() }
+
+    private suspend fun syncToServerLocked() {
         val state = _currentMusicState.value
         if (state == null) {
             deleteFromServer()
@@ -82,7 +90,7 @@ class MusicStateRepository @Inject constructor(
 
     override fun clearMusicState() {
         _currentMusicState.value = null
-        scope.launch { deleteFromServer() }
+        scope.launch { syncMutex.withLock { deleteFromServer() } }
     }
 
     private suspend fun deleteFromServer() {

@@ -1,12 +1,14 @@
 package net.rohitpatil.nowtuned.service
 
 import android.content.ComponentName
+import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.util.Base64
 import android.util.Log
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +22,7 @@ import net.rohitpatil.nowtuned.data.model.MediaImage
 import net.rohitpatil.nowtuned.data.model.MusicMetadata
 import net.rohitpatil.nowtuned.data.model.MusicState
 import net.rohitpatil.nowtuned.data.repository.IMusicStateRepository
+import java.io.ByteArrayOutputStream
 import javax.inject.Inject
 
 /**
@@ -48,6 +51,11 @@ class MusicTrackingService : NotificationListenerService() {
 
     /** Latest state per media package (the extension partitions per tab). */
     private val sessionsByPackage = mutableMapOf<String, MusicState>()
+
+    // Encoded artwork is cached per track so play/pause posts don't
+    // re-encode the same bitmap.
+    private var cachedArtworkKey: String? = null
+    private var cachedArtwork: MediaImage? = null
 
     private val activeSessionsListener =
         MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
@@ -179,15 +187,9 @@ class MusicTrackingService : NotificationListenerService() {
             ?: ""
         val album = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
 
-        // Only remote artwork URLs can be shared with the server; local
-        // bitmaps/content URIs are device-private, so they are omitted.
-        val artUri = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
-            ?: metadata.getString(MediaMetadata.METADATA_KEY_ART_URI)
-        val artwork = if (artUri?.startsWith("http") == true) {
-            listOf(MediaImage(src = artUri))
-        } else {
-            emptyList()
-        }
+        val artwork = extractArtwork(metadata, title, artist, album)
+            ?.let { listOf(it) }
+            ?: emptyList()
 
         return MusicState(
             client = ClientInfo(
@@ -206,8 +208,79 @@ class MusicTrackingService : NotificationListenerService() {
         )
     }
 
+    /**
+     * YouTube Music exposes artwork as a local [Bitmap] (its art URIs are
+     * usually absent or device-local), which the server/widget cannot fetch.
+     * Prefer a remote http(s) URI when present; otherwise downscale the
+     * bitmap and share it as a JPEG data URI in [MediaImage.src] — the
+     * server stores the string opaquely and widgets render `data:` images.
+     */
+    private fun extractArtwork(
+        metadata: MediaMetadata,
+        title: String,
+        artist: String,
+        album: String
+    ): MediaImage? {
+        val artUri = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
+            ?: metadata.getString(MediaMetadata.METADATA_KEY_ART_URI)
+        if (artUri?.startsWith("http") == true) {
+            return MediaImage(src = artUri)
+        }
+
+        val cacheKey = "$title|$artist|$album"
+        if (cacheKey == cachedArtworkKey) return cachedArtwork
+
+        val bitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        val image = bitmap?.toDataUriImage()
+        cachedArtworkKey = cacheKey
+        cachedArtwork = image
+        if (image == null) {
+            Log.d(TAG, "No shareable artwork for \"$title\" (no http URI or bitmap)")
+        }
+        return image
+    }
+
+    private fun Bitmap.toDataUriImage(): MediaImage? {
+        return try {
+            val longest = maxOf(width, height)
+            val scaled = if (longest > MAX_ARTWORK_PX) {
+                val scale = MAX_ARTWORK_PX.toFloat() / longest
+                Bitmap.createScaledBitmap(
+                    this,
+                    (width * scale).toInt().coerceAtLeast(1),
+                    (height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                this
+            }
+            val out = ByteArrayOutputStream()
+            if (!scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
+                return null
+            }
+            val base64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            Log.d(
+                TAG,
+                "Sharing artwork as data URI: ${scaled.width}x${scaled.height}, " +
+                    "${base64.length} base64 chars"
+            )
+            MediaImage(
+                src = "data:image/jpeg;base64,$base64",
+                sizes = "${scaled.width}x${scaled.height}",
+                type = "image/jpeg"
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to encode artwork bitmap", e)
+            null
+        }
+    }
+
     companion object {
         private const val TAG = "MusicTrackingService"
+        private const val MAX_ARTWORK_PX = 512
+        private const val JPEG_QUALITY = 80
         const val YOUTUBE_MUSIC_PACKAGE = "com.google.android.apps.youtube.music"
     }
 }
