@@ -6,6 +6,10 @@ import androidx.compose.ui.graphics.Color
 // charcoal-black #121212, light-green #ACF39D, orange-web #F9A620.
 val CharcoalBlack = Color(0xFF121212)
 val LightGreen = Color(0xFFACF39D)
+
+// LightGreen at 5% alpha composited over CharcoalBlack — the extension
+// popup card's tinted background, blended to an opaque full-screen color.
+val LightGreenTint = Color(0xFF1A1D19)
 val OrangeWeb = Color(0xFFF9A620)
 
 // Tailwind gray-300 / gray-400 used for secondary text in the popup.

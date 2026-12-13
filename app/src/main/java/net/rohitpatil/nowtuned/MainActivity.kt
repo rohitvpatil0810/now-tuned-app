@@ -71,10 +71,12 @@ import net.rohitpatil.nowtuned.data.local.SyncSettingsStore
 import net.rohitpatil.nowtuned.data.model.MusicPlaybackState
 import net.rohitpatil.nowtuned.data.model.MusicState
 import net.rohitpatil.nowtuned.data.repository.IMusicStateRepository
+import net.rohitpatil.nowtuned.ui.theme.CharcoalBlack
 import net.rohitpatil.nowtuned.ui.theme.Gray300
 import net.rohitpatil.nowtuned.ui.theme.Gray400
 import net.rohitpatil.nowtuned.ui.theme.Green400
 import net.rohitpatil.nowtuned.ui.theme.LightGreen
+import net.rohitpatil.nowtuned.ui.theme.LightGreenTint
 import net.rohitpatil.nowtuned.ui.theme.NowTunedTheme
 import java.net.URL
 import javax.inject.Inject
@@ -141,9 +143,15 @@ fun NowTunedScreen(
 ) {
     var showSettings by remember { mutableStateOf(false) }
 
+    // The extension's light-green tinted background fills the whole
+    // music-display screen; settings/permission screens stay charcoal.
+    val screenBackground =
+        if (!showSettings && isPermissionGranted) LightGreenTint else CharcoalBlack
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(screenBackground)
             .statusBarsPadding()
             .padding(16.dp)
     ) {
@@ -226,8 +234,8 @@ private val GrayscaleFilter = ColorFilter.colorMatrix(
 )
 
 /**
- * Now-playing card mirroring the extension popup: charcoal background,
- * light-green tinted card, status line, full-width square artwork, then a
+ * Now-playing view mirroring the extension popup: light-green tinted
+ * full-screen background, status line, full-width square artwork, then a
  * headphones thumb beside title/artist/album. Artwork and title go
  * grayscale when paused, like the popup's `grayscale` classes.
  */
@@ -251,10 +259,6 @@ fun NowPlayingScreen(currentMusicState: MusicState?) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    color = LightGreen.copy(alpha = 0.05f),
-                    shape = RoundedCornerShape(6.dp)
-                )
                 .padding(8.dp)
         ) {
             Text(
